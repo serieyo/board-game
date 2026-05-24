@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🎲 신나는 보드게임</title>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+<script src="https://t1.kakaocdn.net/kakao_js_sdk/2.7.2/kakao.min.js" crossorigin="anonymous"></script>
+
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  font-family:'Segoe UI','맑은 고딕',sans-serif;
+  background:linear-gradient(135deg,#1e3a5f 0%,#2d1b69 100%);
+  min-height:100vh;
+}
+
+/* ═══ 로그인 화면 ═══ */
+#loginScreen {
+  position:fixed; inset:0; z-index:900;
+  background:linear-gradient(135deg,#0f2044 0%,#1e1060 50%,#0f2044 100%);
+  display:flex; flex-direction:column;
+  align-items:center; justify-content:center; gap:0;
+}
+
+.login-deco {
+  font-size:5rem; margin-bottom:16px;
+  animation:float 3s ease-in-out infinite;
+}
+@keyframes float {
+  0%,100%{transform:translateY(0)} 50%{transform:translateY(-12px)}
+}
+
+.login-title {
+  font-size:2.4rem; font-weight:bold; color:#fff;
+  letter-spacing:3px; margin-bottom:6px; text-align:center;
+}
+.login-title span { color:#fbbf24; text-shadow:0 0 24px rgba(251,191,36,.6); }
+
+.login-tagline {
+  font-size:.95rem; color:#7a8fa8; margin-bottom:40px; text-align:center;
+}
+
+.login-card {
+  background:rgba(255,255,255,.06); backdrop-filter:blur(12px);
+  border:1px solid rgba(255,255,255,.12); border-radius:24px;
+  padding:40px 36px; text-align:center; color:#fff;
+  width:90%; max-width:380px;
+  box-shadow:0 24px 60px rgba(0,0,0,.5);
+}
+
+.login-card-title {
+  font-size:1.1rem; font-weight:bold; color:#c4d4e8; margin-bottom:6px;
+}
+.login-card-sub {
+  font-size:.8rem; color:#5a7a96; margin-bottom:28px;
+}
+
+.google-btn {
+  display:flex; align-items:center; justify-content:center; gap:12px;
+  width:100%; padding:14px 20px; background:#fff; color:#333;
+  border:none; border-radius:12px; font-size:1rem; font-weight:600;
+  cursor:pointer; transition:all .25s;
+  box-shadow:0 4px 16px rgba(0,0,0,.3);
+}
+.google-btn:hover {
+  background:#f7f7f7; transform:translateY(-3px);
+  box-shadow:0 10px 28px rgba(0,0,0,.4);
+}
+.google-btn:active { transform:translateY(0); }
+.google-btn img { width:22px; height:22px; }
+.google-btn span { font-size:1rem; }
+
+.kakao-btn {
+  display:flex; align-items:center; justify-content:center; gap:12px;
+  width:100%; padding:14px 20px; background:#FEE500; color:rgba(0,0,0,.85);
+  border:none; border-radius:12px; font-size:1rem; font-weight:600;
+  cursor:pointer; transition:all .25s; margin-top:10px;
+  box-shadow:0 4px 16px rgba(0,0,0,.3);
+}
+.kakao-btn:hover {
+  background:#f5dc00; transform:translateY(-3px);
+  box-shadow:0 10px 28px rgba(0,0,0,.4);
+}
+.kakao-btn:active { transform:translateY(0); }
+.kakao-btn:disabled { background:#ccc; cursor:not-allowed; transform:none; }
+
+.login-divider {
+  display:flex; align-items:center; gap:10px;
+  margin:16px 0 6px; color:#3d5570; font-size:.75rem;
+}
+.login-divider::before,.login-divider::after {
+  content:''; flex:1; height:1px; background:rgba(255,255,255,.08);
+}
+
+.login-spinner {
+  display:none; align-items:center; justify-content:center; gap:10px;
+  color:#7a8fa8; font-size:.88rem; margin-top:16px;
+}
+.login-spinner.show { display:flex; }
+.spinner-dot {
+  width:8px; height:8px; border-radius:50%; background:#4a7fa8;
+  animation:blink 1.2s infinite;
+}
+.spinner-dot:nth-child(2){animation-delay:.2s}
+.spinner-dot:nth-child(3){animation-delay:.4s}
+@keyframes blink { 0%,80%,100%{opacity:.2} 40%{opacity:1} }
+
+.login-error {
+  display:none; margin-top:14px; padding:10px 14px;
+  background:rgba(239,68,68,.15); border:1px solid rgba(239,68,68,.35);
+  border-radius:10px; color:#fca5a5; font-size:.8rem; line-height:1.5;
+}
+.login-error.show { display:block; }
+
+.login-note {
+  margin-top:20px; font-size:.72rem; color:#3d5570; line-height:1.6;
+}
+
+/* ═══ 게임 화면 ═══ */
+#gameContent {
+  display:none; flex-direction:column; align-items:center;
+  gap:10px; padding:14px; min-height:100vh;
+}
+#gameContent.show { display:flex; }
+
+/* 프로필 바 */
+.profile-bar {
+  display:flex; align-items:center; gap:12px;
+  background:rgba(0,0,0,.45); border:1px solid rgba(255,255,255,.1);
+  border-radius:14px; padding:8px 18px; color:#fff;
+  width:100%; max-width:980px;
+}
+.profile-photo {
+  width:38px; height:38px; border-radius:50%;
+  border:2px solid #60a5fa; object-fit:cover; flex-shrink:0;
+}
+.profile-photo-placeholder {
+  width:38px; height:38px; border-radius:50%;
+  background:linear-gradient(135deg,#3b82f6,#2563eb);
+  display:flex; align-items:center; justify-content:center;
+  font-size:1.1rem; flex-shrink:0; border:2px solid #60a5fa;
+}
+.profile-info { display:flex; flex-direction:column; gap:1px; }
+.profile-name { font-size:.95rem; font-weight:bold; color:#60a5fa; }
+.profile-email { font-size:.72rem; color:#666; }
+.profile-badge {
+  margin-left:4px; background:rgba(96,165,250,.15); color:#60a5fa;
+  border:1px solid rgba(96,165,250,.3); border-radius:6px;
+  padding:2px 8px; font-size:.68rem; font-weight:bold;
+}
+.logout-btn {
+  margin-left:auto; background:rgba(255,255,255,.07); color:#888;
+  border:1px solid rgba(255,255,255,.15); border-radius:8px;
+  padding:6px 14px; font-size:.78rem; cursor:pointer; transition:all .2s;
+  white-space:nowrap;
+}
+.logout-btn:hover { background:rgba(255,107,107,.15); color:#fca5a5; border-color:rgba(239,68,68,.4); }
+
+h1 { font-size:1.9rem; color:#fff; text-align:center; letter-spacing:2px; }
+h1 span { color:#fbbf24; text-shadow:0 0 20px rgba(251,191,36,.5); }
+
+/* 점수판 */
+.score-bar {
+  display:flex; gap:16px; align-items:center;
+  background:rgba(0,0,0,.5); border:1px solid rgba(255,255,255,.1);
+  border-radius:16px; padding:12px 28px; color:#fff;
+}
+.si { text-align:center; min-width:120px; }
+.si .sn { font-size:.8rem; color:#aaa; margin-bottom:3px; }
+.si .sv { font-size:1.9rem; font-weight:bold; }
+.si.pl .sv { color:#60a5fa; }
+.si.cp .sv { color:#f87171; }
+.si .sp { font-size:.72rem; color:#777; margin-top:2px; }
+.sdiv { font-size:1.4rem; color:#555; }
+
+/* 보드 */
+.board-wrap {
+  background:#fff; border-radius:16px; padding:10px;
+  box-shadow:0 20px 60px rgba(0,0,0,.6);
+  width:100%; max-width:980px; overflow-x:auto;
+}
+.board-row { display:flex; gap:3px; margin-bottom:3px; align-items:stretch; }
+.row-arrow {
+  width:22px; flex-shrink:0; display:flex; align-items:center;
+  justify-content:center; font-size:.85rem; color:#999; font-weight:bold;
+}
+.cell {
+  flex:1; min-width:82px; border-radius:8px; padding:4px 3px;
+  text-align:center; min-height:88px; display:flex; flex-direction:column;
+  align-items:center; border:2px solid transparent;
+  transition:box-shadow .25s,border-color .25s;
+}
+.cn { font-size:.62rem; font-weight:bold; color:rgba(0,0,0,.3); align-self:flex-start; padding-left:2px; }
+.ci { font-size:1.45rem; margin:2px 0 1px; line-height:1; }
+.cl { font-size:.6rem; font-weight:bold; line-height:1.2; }
+.ctok { display:flex; gap:2px; flex-wrap:wrap; justify-content:center; margin-top:auto; padding-top:3px; }
+.tok {
+  width:22px; height:22px; border-radius:50%;
+  display:flex; align-items:center; justify-content:center;
+  font-size:.58rem; font-weight:bold; color:#fff;
+  border:2px solid rgba(255,255,255,.8); box-shadow:0 2px 5px rgba(0,0,0,.3);
+}
+.pt { background:#2563eb; } .ct { background:#dc2626; }
+
+.cell-start   { background:#fef9e7; } .cell-start .cl   { color:#b7791f; }
+.cell-plus    { background:#f0fdf4; } .cell-plus .cl    { color:#15803d; }
+.cell-minus   { background:#fef2f2; } .cell-minus .cl   { color:#b91c1c; }
+.cell-reroll  { background:#eff6ff; } .cell-reroll .cl  { color:#1d4ed8; }
+.cell-skip    { background:#fff7ed; } .cell-skip .cl    { color:#c2410c; }
+.cell-forward { background:#ecfeff; } .cell-forward .cl { color:#0e7490; }
+.cell-back    { background:#f5f3ff; } .cell-back .cl    { color:#6d28d9; }
+.cell-goal    { background:linear-gradient(135deg,#fef3c7,#fde68a); border:2px solid #f59e0b !important; }
+.cell-goal .cl { color:#92400e; }
+.cell.active-turn { border-color:#fbbf24 !important; box-shadow:0 0 12px rgba(251,191,36,.7); }
+.cell.pulse { animation:pulse .4s ease; }
+@keyframes pulse { 0%{transform:scale(1)} 50%{transform:scale(1.06)} 100%{transform:scale(1)} }
+
+/* 컨트롤 */
+.controls { display:flex; gap:12px; width:100%; max-width:980px; }
+.dice-panel {
+  background:rgba(0,0,0,.5); border:1px solid rgba(255,255,255,.1);
+  border-radius:16px; padding:16px 14px; color:#fff; text-align:center;
+  flex:0 0 185px;
+}
+.turn-ind { font-size:.88rem; color:#fde68a; font-weight:bold; margin-bottom:5px; }
+.dice-disp { font-size:3.4rem; display:block; margin:6px 0; }
+.dice-disp.roll { animation:droll .5s ease-in-out; }
+@keyframes droll {
+  0%{transform:rotate(0) scale(1)} 25%{transform:rotate(-20deg) scale(.9)}
+  50%{transform:rotate(20deg) scale(1.1)} 75%{transform:rotate(-10deg) scale(.95)}
+  100%{transform:rotate(0) scale(1)}
+}
+.evmsg { font-size:.78rem; color:#fde68a; min-height:16px; margin-bottom:5px; font-weight:bold; }
+.rbtn {
+  width:100%; padding:10px; background:linear-gradient(135deg,#fbbf24,#f59e0b);
+  color:#1a1a2e; border:none; border-radius:10px; font-size:.92rem;
+  font-weight:bold; cursor:pointer; transition:all .2s;
+}
+.rbtn:hover:not(:disabled) { transform:translateY(-2px); box-shadow:0 5px 18px rgba(251,191,36,.4); }
+.rbtn:disabled { background:#555; color:#888; cursor:not-allowed; transform:none; }
+.log-panel {
+  flex:1; background:rgba(0,0,0,.5); border:1px solid rgba(255,255,255,.1);
+  border-radius:16px; padding:12px 14px; color:#fff;
+  max-height:175px; overflow-y:auto;
+}
+.ltitle { font-size:.78rem; color:#aaa; margin-bottom:5px; font-weight:bold; letter-spacing:1px; }
+.lentry { font-size:.8rem; padding:2px 0; border-bottom:1px solid rgba(255,255,255,.04); color:#ccc; line-height:1.4; }
+.lp { color:#93c5fd; } .lc { color:#fca5a5; } .le { color:#86efac; } .ls { color:#fde68a; font-weight:bold; }
+
+/* 결과 오버레이 */
+.overlay { position:fixed; inset:0; background:rgba(0,0,0,.85); display:none; align-items:center; justify-content:center; z-index:100; }
+.overlay.show { display:flex; }
+.rbox {
+  background:linear-gradient(135deg,#1e3a5f,#2d1b69); border:2px solid #fbbf24;
+  border-radius:24px; padding:36px; text-align:center; color:#fff;
+  max-width:370px; box-shadow:0 20px 60px rgba(0,0,0,.8);
+}
+.rtitle { font-size:2.1rem; margin-bottom:8px; }
+.rsub { font-size:.88rem; color:#aaa; margin-bottom:18px; }
+.rscores { display:flex; justify-content:center; gap:28px; margin-bottom:22px; }
+.rsn { font-size:.82rem; color:#aaa; margin-bottom:4px; }
+.rsv { font-size:2.1rem; font-weight:bold; }
+.again-btn {
+  padding:11px 30px; background:linear-gradient(135deg,#fbbf24,#f59e0b);
+  color:#1a1a2e; border:none; border-radius:10px; font-size:.98rem;
+  font-weight:bold; cursor:pointer; transition:all .2s;
+}
+.again-btn:hover { transform:translateY(-2px); box-shadow:0 5px 18px rgba(251,191,36,.4); }
+</style>
+</head>
+<body>
+
+<!-- ════════════ 로그인 화면 ════════════ -->
+<div id="loginScreen">
+  <div class="login-deco">🎲</div>
+  <div class="login-title"><span>신나는 보드게임</span></div>
+  <div class="login-tagline">컴퓨터와 1:1 주사위 보드 대결!</div>
+
+  <div class="login-card">
+    <div class="login-card-title">로그인하고 시작하기</div>
+    <div class="login-card-sub">구글 계정으로 로그인하면 게임이 시작됩니다</div>
+
+    <button class="google-btn" id="googleLoginBtn" onclick="googleLogin()">
+      <img src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg" alt="Google">
+      <span>구글로 로그인</span>
+    </button>
+
+    <div class="login-divider">또는</div>
+
+    <button class="kakao-btn" id="kakaoLoginBtn" onclick="kakaoLogin()">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M12 3C7.03 3 3 6.36 3 10.5c0 2.7 1.69 5.08 4.25 6.53l-.86 3.1c-.07.27.21.49.45.34l3.65-2.37c.6.08 1.21.12 1.81.12 4.97 0 9-3.36 9-7.5C21 6.36 16.97 3 12 3z" fill="rgba(0,0,0,0.85)"/>
+      </svg>
+      <span>카카오로 로그인</span>
+    </button>
+
+    <div class="login-spinner" id="loginSpinner">
+      <div class="spinner-dot"></div>
+      <div class="spinner-dot"></div>
+      <div class="spinner-dot"></div>
+      <span id="spinnerText">잠시만 기다려주세요...</span>
+    </div>
+
+    <div class="login-error" id="loginError"></div>
+
+    <div class="login-note">
+      ※ 로그인 팝업이 차단될 경우 브라우저 주소창의<br>팝업 허용 버튼을 클릭해주세요
+    </div>
+  </div>
+</div>
+
+<!-- ════════════ 게임 화면 ════════════ -->
+<div id="gameContent">
+
+  <!-- 프로필 바 -->
+  <div class="profile-bar">
+    <div id="profilePhotoWrap">
+      <div class="profile-photo-placeholder">👤</div>
+    </div>
+    <div class="profile-info">
+      <div class="profile-name" id="profileName">플레이어</div>
+      <div class="profile-email" id="profileEmail"></div>
+    </div>
+    <span class="profile-badge">🎮 온라인</span>
+    <button class="logout-btn" onclick="googleLogout()">로그아웃</button>
+  </div>
+
+  <h1>🎲 <span>신나는 보드게임</span> 🎲</h1>
+
+  <!-- 점수판 -->
+  <div class="score-bar">
+    <div class="si pl">
+      <div class="sn" id="playerLabel">👤 나 (파랑)</div>
+      <div class="sv" id="pScore">0</div>
+      <div class="sp" id="pPos">1칸</div>
+    </div>
+    <div class="sdiv">VS</div>
+    <div class="si cp">
+      <div class="sn">🤖 컴퓨터 (빨강)</div>
+      <div class="sv" id="cScore">0</div>
+      <div class="sp" id="cPos">1칸</div>
+    </div>
+  </div>
+
+  <div class="board-wrap">
+    <div id="board"></div>
+  </div>
+
+  <div class="controls">
+    <div class="dice-panel">
+      <div class="turn-ind" id="turnInd">👤 나의 차례</div>
+      <span class="dice-disp" id="diceDisp">🎲</span>
+      <div class="evmsg" id="evmsg"></div>
+      <button class="rbtn" id="rbtn" onclick="playerRoll()">🎲 주사위 굴리기</button>
+    </div>
+    <div class="log-panel">
+      <div class="ltitle">📋 게임 기록</div>
+      <div id="log"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 게임 결과 오버레이 -->
+<div class="overlay" id="overlay">
+  <div class="rbox">
+    <div class="rtitle" id="rtitle"></div>
+    <div class="rsub"   id="rsub"></div>
+    <div class="rscores">
+      <div><div class="rsn" id="rPlayerLabel">👤 나</div><div class="rsv" id="rpScore" style="color:#60a5fa"></div></div>
+      <div><div class="rsn">🤖 컴퓨터</div><div class="rsv" id="rcScore" style="color:#f87171"></div></div>
+    </div>
+    <button class="again-btn" onclick="reset()">🔄 다시 시작</button>
+  </div>
+</div>
+
+<script>
+/* ════════════════════════════════════════════
+   🔥 Firebase 설정 & 인증
+   ════════════════════════════════════════════ */
+const firebaseConfig = {
+  apiKey:            "AIzaSyAF9yF0Wxx2ntkVX8lLiIp_uaAvcf54cdM",
+  authDomain:        "board-game-a6f09.firebaseapp.com",
+  projectId:         "board-game-a6f09",
+  storageBucket:     "board-game-a6f09.firebasestorage.app",
+  messagingSenderId: "547108188261",
+  appId:             "1:547108188261:web:3af9a968b75f2d675d168c",
+};
+
+firebase.initializeApp(firebaseConfig);
+Kakao.init('837e5fb011b5ce615b7ce32533229b40');
+
+let playerNickname   = '나';
+let playerTokenLabel = '나';
+let currentProvider  = null; // 'google' | 'kakao'
+
+/* ── 공통: 로그인 성공 후 게임 화면 전환 ── */
+function showGame(nickname, photoURL, sub, provider) {
+  currentProvider  = provider;
+  playerNickname   = nickname;
+  playerTokenLabel = nickname.slice(0, 2);
+
+  const wrap = document.getElementById('profilePhotoWrap');
+  if (photoURL) {
+    wrap.innerHTML = `<img class="profile-photo" src="${photoURL}" alt="프로필" referrerpolicy="no-referrer">`;
+  } else {
+    wrap.innerHTML = `<div class="profile-photo-placeholder">${nickname.slice(0,1)}</div>`;
+  }
+  document.getElementById('profileName').textContent  = nickname;
+  document.getElementById('profileEmail').textContent = sub || '';
+  document.getElementById('playerLabel').textContent  = `👤 ${nickname} (파랑)`;
+  document.getElementById('rPlayerLabel').textContent = `👤 ${nickname}`;
+  document.getElementById('turnInd').textContent      = `👤 ${nickname}의 차례`;
+
+  const loginScreen = document.getElementById('loginScreen');
+  const gameContent = document.getElementById('gameContent');
+  loginScreen.style.transition = 'opacity .4s';
+  loginScreen.style.opacity    = '0';
+  setTimeout(() => {
+    loginScreen.style.display = 'none';
+    gameContent.classList.add('show');
+    initGame();
+  }, 400);
+}
+
+/* ── 공통: 로그인 화면으로 복귀 ── */
+function showLoginScreen() {
+  const loginScreen = document.getElementById('loginScreen');
+  const gameContent = document.getElementById('gameContent');
+  gameContent.classList.remove('show');
+  loginScreen.style.display    = 'flex';
+  loginScreen.style.opacity    = '1';
+  loginScreen.style.transition = '';
+  document.getElementById('googleLoginBtn').disabled = false;
+  document.getElementById('kakaoLoginBtn').disabled  = false;
+  document.getElementById('loginSpinner').classList.remove('show');
+}
+
+/* ── 공통: 버튼 로딩 상태 ── */
+function setLoginLoading(msg) {
+  document.getElementById('googleLoginBtn').disabled = true;
+  document.getElementById('kakaoLoginBtn').disabled  = true;
+  document.getElementById('spinnerText').textContent = msg || '잠시만 기다려주세요...';
+  document.getElementById('loginSpinner').classList.add('show');
+  document.getElementById('loginError').classList.remove('show');
+}
+
+function setLoginError(msg) {
+  document.getElementById('googleLoginBtn').disabled = false;
+  document.getElementById('kakaoLoginBtn').disabled  = false;
+  document.getElementById('loginSpinner').classList.remove('show');
+  document.getElementById('loginError').textContent = msg;
+  document.getElementById('loginError').classList.add('show');
+}
+
+/* ── 구글 로그인 ── */
+function googleLogin() {
+  setLoginLoading('구글 로그인 중...');
+  const provider = new firebase.auth.GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  firebase.auth().signInWithPopup(provider)
+    .catch(err => {
+      let msg = '로그인에 실패했습니다.';
+      if (err.code === 'auth/popup-closed-by-user') msg = '팝업창이 닫혔습니다. 다시 시도해주세요.';
+      else if (err.code === 'auth/popup-blocked')   msg = '팝업이 차단되었습니다. 팝업을 허용한 후 다시 시도해주세요.';
+      else if (err.code === 'auth/unauthorized-domain') msg = '⚠️ 승인되지 않은 도메인입니다.\nFirebase Console → Authentication → 승인된 도메인에 추가해주세요.\n(localhost 권장)';
+      else msg = '오류: ' + err.message;
+      setLoginError(msg);
+    });
+}
+
+/* Firebase 인증 상태 감지 (구글 전용) */
+firebase.auth().onAuthStateChanged(user => {
+  if (user) {
+    const nickname = user.displayName || user.email.split('@')[0] || '플레이어';
+    showGame(nickname, user.photoURL, user.email, 'google');
+  } else if (currentProvider === 'google') {
+    showLoginScreen();
+  }
+});
+
+/* ── 카카오 로그인 ── */
+function kakaoLogin() {
+  setLoginLoading('카카오 로그인 중...');
+  Kakao.Auth.login({
+    success: function() {
+      Kakao.API.request({
+        url: '/v2/user/me',
+        success: function(res) {
+          const profile  = res.kakao_account?.profile || {};
+          const nickname = profile.nickname || '카카오 사용자';
+          const photo    = profile.profile_image_url || null;
+          const sub      = res.kakao_account?.email || 'kakao';
+          showGame(nickname, photo, sub, 'kakao');
+        },
+        fail: function(err) {
+          setLoginError('카카오 사용자 정보를 가져오지 못했습니다: ' + JSON.stringify(err));
+        }
+      });
+    },
+    fail: function(err) {
+      let msg = '카카오 로그인에 실패했습니다.';
+      if (err.error === 'access_denied') msg = '카카오 로그인이 취소되었습니다.';
+      else if (String(err).includes('not registered')) msg = '⚠️ 카카오 앱 도메인 설정 필요\nKakao Developers → 내 애플리케이션 → 앱 설정 → 플랫폼 → Web에\n현재 도메인(또는 localhost)을 등록해주세요.';
+      else msg = '오류: ' + JSON.stringify(err);
+      setLoginError(msg);
+    }
+  });
+}
+
+/* ── 로그아웃 ── */
+function googleLogout() {
+  if (!confirm('로그아웃 하시겠습니까?')) return;
+  if (currentProvider === 'kakao') {
+    if (Kakao.Auth.getAccessToken()) {
+      Kakao.Auth.logout(() => { currentProvider = null; showLoginScreen(); });
+    } else {
+      currentProvider = null; showLoginScreen();
+    }
+  } else {
+    currentProvider = null;
+    firebase.auth().signOut();
+  }
+}
+
+/* ════════════════════════════════════════════
+   🎮 보드게임 로직
+   ════════════════════════════════════════════ */
+const BD = {
+  1:  {type:'start',  icon:'🏁',label:'출발',       val:0  },
+  2:  {type:'plus',   icon:'⭐',label:'+10점',      val:10 },
+  3:  {type:'minus',  icon:'💸',label:'-10점',      val:-10},
+  4:  {type:'reroll', icon:'🎲',label:'한번더!',    val:0  },
+  5:  {type:'plus',   icon:'💰',label:'+20점',      val:20 },
+  6:  {type:'skip',   icon:'😴',label:'1턴 쉬기',   val:0  },
+  7:  {type:'plus',   icon:'⭐',label:'+10점',      val:10 },
+  8:  {type:'back',   icon:'⏪',label:'뒤로 3칸',   val:3  },
+  9:  {type:'plus',   icon:'🌟',label:'+30점',      val:30 },
+  10: {type:'minus',  icon:'💣',label:'-20점',      val:-20},
+  11: {type:'forward',icon:'⏩',label:'앞으로 3칸', val:3  },
+  12: {type:'plus',   icon:'⭐',label:'+10점',      val:10 },
+  13: {type:'reroll', icon:'🎲',label:'한번더!',    val:0  },
+  14: {type:'minus',  icon:'💸',label:'-10점',      val:-10},
+  15: {type:'plus',   icon:'💰',label:'+20점',      val:20 },
+  16: {type:'skip',   icon:'😴',label:'1턴 쉬기',   val:0  },
+  17: {type:'plus',   icon:'⭐',label:'+15점',      val:15 },
+  18: {type:'minus',  icon:'💣',label:'-20점',      val:-20},
+  19: {type:'forward',icon:'⏩',label:'앞으로 3칸', val:3  },
+  20: {type:'plus',   icon:'🌟',label:'+30점',      val:30 },
+  21: {type:'back',   icon:'⏪',label:'뒤로 3칸',   val:3  },
+  22: {type:'plus',   icon:'⭐',label:'+10점',      val:10 },
+  23: {type:'minus',  icon:'💸',label:'-15점',      val:-15},
+  24: {type:'reroll', icon:'🎲',label:'한번더!',    val:0  },
+  25: {type:'plus',   icon:'💰',label:'+25점',      val:25 },
+  26: {type:'skip',   icon:'😴',label:'1턴 쉬기',   val:0  },
+  27: {type:'minus',  icon:'💣',label:'-30점',      val:-30},
+  28: {type:'forward',icon:'⏩',label:'앞으로 3칸', val:3  },
+  29: {type:'plus',   icon:'⭐',label:'+20점',      val:20 },
+  30: {type:'goal',   icon:'🏆',label:'도착!',      val:0  },
+};
+
+const LAYOUT = [
+  {squares:[21,22,23,24,25,26,27,28,29,30], arrow:'→'},
+  {squares:[20,19,18,17,16,15,14,13,12,11], arrow:'←'},
+  {squares:[1, 2, 3, 4, 5, 6, 7, 8, 9,10], arrow:'→'},
+];
+const DICE_ICONS = ['⚀','⚁','⚂','⚃','⚄','⚅'];
+
+let G = {};
+
+function initG() {
+  G = {
+    pPos:1, cPos:1, pScore:0, cScore:0,
+    pSkip:false, cSkip:false,
+    pDone:false, cDone:false,
+    turn:'player', busy:false, over:false, rerolling:false,
+  };
+}
+
+function initGame() {
+  initG(); renderBoard(); updateUI(); setEv('');
+  document.getElementById('diceDisp').textContent = '🎲';
+  document.getElementById('rbtn').disabled        = false;
+  document.getElementById('rbtn').textContent     = '🎲 주사위 굴리기';
+  document.getElementById('turnInd').textContent  = `👤 ${playerNickname}의 차례`;
+  document.getElementById('log').innerHTML        = '';
+  addLog(`👋 ${playerNickname}님 환영합니다! 게임을 시작해요!`, 'ls');
+  addLog('🎮 30칸에 먼저 도착 후 점수가 높은 사람 승리!', 'ls');
+}
+
+function moveTo(who, raw) {
+  const pos = Math.max(1, Math.min(30, raw));
+  if (who === 'player') {
+    G.pPos = pos;
+    if (pos === 30 && !G.pDone) {
+      G.pDone = true; G.pScore += 50;
+      addLog(`${playerNickname}: 🏆 30칸 도착! +50점!`, 'ls');
+      setEv('🏆 도착! +50점 보너스!');
+    }
+  } else {
+    G.cPos = pos;
+    if (pos === 30 && !G.cDone) {
+      G.cDone = true; G.cScore += 50;
+      addLog('컴퓨터: 🏆 30칸 도착! +50점!', 'ls');
+      setEv('🏆 도착! +50점 보너스!');
+    }
+  }
+  return pos;
+}
+
+function applyEvent(who, sq) {
+  const d = BD[sq], name = who==='player' ? playerNickname : '컴퓨터';
+  if (sq === 30) return null;
+  switch(d.type) {
+    case 'plus': case 'minus':
+      if(who==='player') G.pScore += d.val; else G.cScore += d.val;
+      addLog(`${name}: ${sq}칸 — ${d.label}`, 'le');
+      setEv(`${d.icon} ${d.label}!`);
+      break;
+    case 'reroll':
+      addLog(`${name}: ${sq}칸 — 한번 더!`, 'le');
+      setEv('🎲 한번 더 굴리세요!');
+      return 'reroll';
+    case 'skip':
+      if(who==='player') G.pSkip=true; else G.cSkip=true;
+      addLog(`${name}: ${sq}칸 — 다음 턴 쉬기!`, 'le');
+      setEv('😴 다음 턴 쉽니다!');
+      break;
+    case 'forward': {
+      const cur = who==='player'?G.pPos:G.cPos;
+      const np  = moveTo(who, cur + d.val);
+      addLog(`${name}: ${sq}칸 — 앞으로 ${d.val}칸! → ${np}칸`, 'le');
+      setEv(`⏩ 앞으로 ${d.val}칸!`);
+      break;
+    }
+    case 'back': {
+      const cur = who==='player'?G.pPos:G.cPos;
+      const np  = moveTo(who, cur - d.val);
+      addLog(`${name}: ${sq}칸 — 뒤로 ${d.val}칸! → ${np}칸`, 'le');
+      setEv(`⏪ 뒤로 ${d.val}칸!`);
+      break;
+    }
+  }
+  return null;
+}
+
+function renderBoard() {
+  const board = document.getElementById('board');
+  board.innerHTML = '';
+  LAYOUT.forEach(({squares, arrow}) => {
+    const row = document.createElement('div');
+    row.className = 'board-row';
+    const ar = document.createElement('div');
+    ar.className = 'row-arrow';
+    ar.textContent = arrow;
+    row.appendChild(ar);
+    squares.forEach(sq => {
+      const d  = BD[sq];
+      const ph = G.pPos===sq, ch = G.cPos===sq;
+      const active = (G.turn==='player'&&ph)||(G.turn==='computer'&&ch);
+      const cell = document.createElement('div');
+      cell.className = `cell cell-${d.type}${active?' active-turn':''}`;
+      cell.id = `cell-${sq}`;
+      let toks = '';
+      if(ph) toks += `<span class="tok pt">${playerTokenLabel}</span>`;
+      if(ch) toks += '<span class="tok ct">컴</span>';
+      cell.innerHTML =
+        `<span class="cn">${sq}</span>` +
+        `<span class="ci">${d.icon}</span>` +
+        `<span class="cl">${d.label}</span>` +
+        (ph||ch ? `<div class="ctok">${toks}</div>` : '');
+      row.appendChild(cell);
+    });
+    board.appendChild(row);
+  });
+}
+
+function updateUI() {
+  document.getElementById('pScore').textContent = G.pScore;
+  document.getElementById('cScore').textContent = G.cScore;
+  document.getElementById('pPos').textContent = G.pDone?'🏆 도착!':G.pPos+'칸';
+  document.getElementById('cPos').textContent = G.cDone?'🏆 도착!':G.cPos+'칸';
+}
+
+function setEv(m) { document.getElementById('evmsg').textContent = m||''; }
+
+function addLog(txt, cls) {
+  const c = document.getElementById('log');
+  const e = document.createElement('div');
+  e.className = 'lentry '+(cls||'');
+  e.textContent = txt;
+  c.insertBefore(e, c.firstChild);
+  if(c.children.length > 50) c.removeChild(c.lastChild);
+}
+
+function pulsCell(sq) {
+  const el = document.getElementById('cell-'+sq);
+  if(el){ el.classList.add('pulse'); setTimeout(()=>el.classList.remove('pulse'),400); }
+}
+
+function animDice(cb) {
+  const d = document.getElementById('diceDisp');
+  d.classList.add('roll');
+  let n = 0;
+  const t = setInterval(()=>{
+    d.textContent = DICE_ICONS[Math.floor(Math.random()*6)];
+    if(++n>=8){ clearInterval(t); d.classList.remove('roll'); cb(); }
+  }, 55);
+}
+
+function doTurn(who, dv, isReroll) {
+  const name = who==='player' ? playerNickname : '컴퓨터';
+  const cur  = who==='player' ? G.pPos : G.cPos;
+  if((who==='player'&&G.pDone)||(who==='computer'&&G.cDone)){ schedNext(who); return; }
+  const newPos = moveTo(who, cur + dv);
+  document.getElementById('diceDisp').textContent = DICE_ICONS[dv-1];
+  addLog(`${name}: 주사위 ${dv}${isReroll?'(한번더)':''} — ${cur}칸 → ${newPos}칸`,
+    who==='player'?'lp':'lc');
+  renderBoard(); updateUI(); pulsCell(newPos);
+  if(G.pDone && G.cDone){ setTimeout(endGame,600); return; }
+  if(newPos < 30){
+    const r = applyEvent(who, newPos);
+    renderBoard(); updateUI();
+    if(r === 'reroll'){
+      if(who==='player'){
+        G.rerolling=true; G.busy=false;
+        document.getElementById('rbtn').disabled=false;
+        document.getElementById('rbtn').textContent='🎲 한번 더 굴리기!';
+        document.getElementById('turnInd').textContent=`👤 ${playerNickname} — 한번 더!`;
+        return;
+      } else {
+        setTimeout(()=>animDice(()=>doTurn('computer',roll(),true)),800);
+        return;
+      }
+    }
+  }
+  if(G.pDone && G.cDone){ setTimeout(endGame,600); return; }
+  schedNext(who);
+}
+
+function schedNext(who){
+  setTimeout(()=>startTurn(who==='player'?'computer':'player'), 1200);
+}
+
+function startTurn(who){
+  if(G.over) return;
+  if(G.pDone && G.cDone){ endGame(); return; }
+  if(who==='player'   && G.pDone){ startTurn('computer'); return; }
+  if(who==='computer' && G.cDone){ startTurn('player');   return; }
+  G.turn=who; G.busy=false; G.rerolling=false;
+  renderBoard();
+  if(who==='player'){
+    if(G.pSkip){
+      G.pSkip=false;
+      addLog(`${playerNickname}: 😴 이번 턴 쉽니다`,'ls');
+      setEv('😴 이번 턴은 쉽니다!');
+      document.getElementById('rbtn').disabled=true;
+      document.getElementById('turnInd').textContent=`😴 ${playerNickname} — 쉬는 중`;
+      setTimeout(()=>startTurn('computer'),1500); return;
+    }
+    document.getElementById('rbtn').disabled=false;
+    document.getElementById('rbtn').textContent='🎲 주사위 굴리기';
+    document.getElementById('turnInd').textContent=`👤 ${playerNickname}의 차례`;
+    setEv('');
+  } else {
+    document.getElementById('rbtn').disabled=true;
+    document.getElementById('turnInd').textContent='🤖 컴퓨터 차례...';
+    if(G.cSkip){
+      G.cSkip=false;
+      addLog('컴퓨터: 😴 이번 턴 쉽니다','ls');
+      setEv('😴 컴퓨터가 쉽니다!');
+      setTimeout(()=>startTurn('player'),1500); return;
+    }
+    setEv('🤖 컴퓨터가 굴리는 중...');
+    setTimeout(()=>animDice(()=>doTurn('computer',roll(),false)), 700);
+  }
+}
+
+function roll(){ return Math.floor(Math.random()*6)+1; }
+
+function playerRoll(){
+  if(G.busy||G.over) return;
+  G.busy=true;
+  document.getElementById('rbtn').disabled=true;
+  const wasR = G.rerolling;
+  G.rerolling=false;
+  document.getElementById('rbtn').textContent='🎲 주사위 굴리기';
+  animDice(()=>doTurn('player',roll(),wasR));
+}
+
+function endGame(){
+  G.over=true;
+  const ps=G.pScore, cs=G.cScore;
+  document.getElementById('rtitle').textContent =
+    ps>cs ? `🎉 ${playerNickname} 승리!` : cs>ps ? '😞 컴퓨터 승리!' : '🤝 무승부!';
+  document.getElementById('rsub').textContent =
+    ps>cs ? `${ps}점 대 ${cs}점 — 축하해요!` :
+    cs>ps ? `${cs}점 대 ${ps}점 — 다시 도전!` :
+    `동점 ${ps}점!`;
+  document.getElementById('rpScore').textContent = ps+'점';
+  document.getElementById('rcScore').textContent = cs+'점';
+  document.getElementById('overlay').classList.add('show');
+}
+
+function reset(){
+  document.getElementById('overlay').classList.remove('show');
+  initGame();
+}
+</script>
+</body>
+</html>
