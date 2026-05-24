@@ -7,6 +7,7 @@
 
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+<script src="https://t1.kakaocdn.net/kakao_js_sdk/2.7.2/kakao.min.js" crossorigin="anonymous"></script>
 
 <style>
 * { margin:0; padding:0; box-sizing:border-box; }
@@ -71,6 +72,28 @@ body {
 .google-btn:active { transform:translateY(0); }
 .google-btn img { width:22px; height:22px; }
 .google-btn span { font-size:1rem; }
+
+.kakao-btn {
+  display:flex; align-items:center; justify-content:center; gap:12px;
+  width:100%; padding:14px 20px; background:#FEE500; color:rgba(0,0,0,.85);
+  border:none; border-radius:12px; font-size:1rem; font-weight:600;
+  cursor:pointer; transition:all .25s; margin-top:10px;
+  box-shadow:0 4px 16px rgba(0,0,0,.3);
+}
+.kakao-btn:hover {
+  background:#f5dc00; transform:translateY(-3px);
+  box-shadow:0 10px 28px rgba(0,0,0,.4);
+}
+.kakao-btn:active { transform:translateY(0); }
+.kakao-btn:disabled { background:#ccc; cursor:not-allowed; transform:none; }
+
+.login-divider {
+  display:flex; align-items:center; gap:10px;
+  margin:16px 0 6px; color:#3d5570; font-size:.75rem;
+}
+.login-divider::before,.login-divider::after {
+  content:''; flex:1; height:1px; background:rgba(255,255,255,.08);
+}
 
 .login-spinner {
   display:none; align-items:center; justify-content:center; gap:10px;
@@ -265,11 +288,20 @@ h1 span { color:#fbbf24; text-shadow:0 0 20px rgba(251,191,36,.5); }
       <span>구글로 로그인</span>
     </button>
 
+    <div class="login-divider">또는</div>
+
+    <button class="kakao-btn" id="kakaoLoginBtn" onclick="kakaoLogin()">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M12 3C7.03 3 3 6.36 3 10.5c0 2.7 1.69 5.08 4.25 6.53l-.86 3.1c-.07.27.21.49.45.34l3.65-2.37c.6.08 1.21.12 1.81.12 4.97 0 9-3.36 9-7.5C21 6.36 16.97 3 12 3z" fill="rgba(0,0,0,0.85)"/>
+      </svg>
+      <span>카카오로 로그인</span>
+    </button>
+
     <div class="login-spinner" id="loginSpinner">
       <div class="spinner-dot"></div>
       <div class="spinner-dot"></div>
       <div class="spinner-dot"></div>
-      <span>잠시만 기다려주세요...</span>
+      <span id="spinnerText">잠시만 기다려주세요...</span>
     </div>
 
     <div class="login-error" id="loginError"></div>
@@ -358,96 +390,140 @@ const firebaseConfig = {
 };
 
 firebase.initializeApp(firebaseConfig);
+Kakao.init('837e5fb011b5ce615b7ce32533229b40');
 
 let playerNickname   = '나';
 let playerTokenLabel = '나';
+let currentProvider  = null; // 'google' | 'kakao'
 
-/* 로그인 */
+/* ── 공통: 로그인 성공 후 게임 화면 전환 ── */
+function showGame(nickname, photoURL, sub, provider) {
+  currentProvider  = provider;
+  playerNickname   = nickname;
+  playerTokenLabel = nickname.slice(0, 2);
+
+  const wrap = document.getElementById('profilePhotoWrap');
+  if (photoURL) {
+    wrap.innerHTML = `<img class="profile-photo" src="${photoURL}" alt="프로필" referrerpolicy="no-referrer">`;
+  } else {
+    wrap.innerHTML = `<div class="profile-photo-placeholder">${nickname.slice(0,1)}</div>`;
+  }
+  document.getElementById('profileName').textContent  = nickname;
+  document.getElementById('profileEmail').textContent = sub || '';
+  document.getElementById('playerLabel').textContent  = `👤 ${nickname} (파랑)`;
+  document.getElementById('rPlayerLabel').textContent = `👤 ${nickname}`;
+  document.getElementById('turnInd').textContent      = `👤 ${nickname}의 차례`;
+
+  const loginScreen = document.getElementById('loginScreen');
+  const gameContent = document.getElementById('gameContent');
+  loginScreen.style.transition = 'opacity .4s';
+  loginScreen.style.opacity    = '0';
+  setTimeout(() => {
+    loginScreen.style.display = 'none';
+    gameContent.classList.add('show');
+    initGame();
+  }, 400);
+}
+
+/* ── 공통: 로그인 화면으로 복귀 ── */
+function showLoginScreen() {
+  const loginScreen = document.getElementById('loginScreen');
+  const gameContent = document.getElementById('gameContent');
+  gameContent.classList.remove('show');
+  loginScreen.style.display    = 'flex';
+  loginScreen.style.opacity    = '1';
+  loginScreen.style.transition = '';
+  document.getElementById('googleLoginBtn').disabled = false;
+  document.getElementById('kakaoLoginBtn').disabled  = false;
+  document.getElementById('loginSpinner').classList.remove('show');
+}
+
+/* ── 공통: 버튼 로딩 상태 ── */
+function setLoginLoading(msg) {
+  document.getElementById('googleLoginBtn').disabled = true;
+  document.getElementById('kakaoLoginBtn').disabled  = true;
+  document.getElementById('spinnerText').textContent = msg || '잠시만 기다려주세요...';
+  document.getElementById('loginSpinner').classList.add('show');
+  document.getElementById('loginError').classList.remove('show');
+}
+
+function setLoginError(msg) {
+  document.getElementById('googleLoginBtn').disabled = false;
+  document.getElementById('kakaoLoginBtn').disabled  = false;
+  document.getElementById('loginSpinner').classList.remove('show');
+  document.getElementById('loginError').textContent = msg;
+  document.getElementById('loginError').classList.add('show');
+}
+
+/* ── 구글 로그인 ── */
 function googleLogin() {
-  const btn     = document.getElementById('googleLoginBtn');
-  const spinner = document.getElementById('loginSpinner');
-  const errBox  = document.getElementById('loginError');
-
-  btn.disabled  = true;
-  spinner.classList.add('show');
-  errBox.classList.remove('show');
-
+  setLoginLoading('구글 로그인 중...');
   const provider = new firebase.auth.GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
-
   firebase.auth().signInWithPopup(provider)
     .catch(err => {
-      btn.disabled = false;
-      spinner.classList.remove('show');
-
       let msg = '로그인에 실패했습니다.';
-      if (err.code === 'auth/popup-closed-by-user') {
-        msg = '팝업창이 닫혔습니다. 다시 시도해주세요.';
-      } else if (err.code === 'auth/popup-blocked') {
-        msg = '팝업이 차단되었습니다.\n브라우저에서 팝업을 허용한 후 다시 시도해주세요.';
-      } else if (err.code === 'auth/unauthorized-domain') {
-        msg = '⚠️ 도메인 인증 필요\n\nFirebase Console → Authentication → Settings → 승인된 도메인에\n현재 도메인을 추가하거나\nlocalhost에서 실행해 주세요.\n\n(VS Code Live Server 또는\n터미널에서 npx serve 실행 권장)';
-      } else {
-        msg = '오류: ' + err.message;
-      }
-      errBox.textContent = msg;
-      errBox.classList.add('show');
+      if (err.code === 'auth/popup-closed-by-user') msg = '팝업창이 닫혔습니다. 다시 시도해주세요.';
+      else if (err.code === 'auth/popup-blocked')   msg = '팝업이 차단되었습니다. 팝업을 허용한 후 다시 시도해주세요.';
+      else if (err.code === 'auth/unauthorized-domain') msg = '⚠️ 승인되지 않은 도메인입니다.\nFirebase Console → Authentication → 승인된 도메인에 추가해주세요.\n(localhost 권장)';
+      else msg = '오류: ' + err.message;
+      setLoginError(msg);
     });
 }
 
-/* 로그아웃 */
+/* Firebase 인증 상태 감지 (구글 전용) */
+firebase.auth().onAuthStateChanged(user => {
+  if (user) {
+    const nickname = user.displayName || user.email.split('@')[0] || '플레이어';
+    showGame(nickname, user.photoURL, user.email, 'google');
+  } else if (currentProvider === 'google') {
+    showLoginScreen();
+  }
+});
+
+/* ── 카카오 로그인 ── */
+function kakaoLogin() {
+  setLoginLoading('카카오 로그인 중...');
+  Kakao.Auth.login({
+    success: function() {
+      Kakao.API.request({
+        url: '/v2/user/me',
+        success: function(res) {
+          const profile  = res.kakao_account?.profile || {};
+          const nickname = profile.nickname || '카카오 사용자';
+          const photo    = profile.profile_image_url || null;
+          const sub      = res.kakao_account?.email || 'kakao';
+          showGame(nickname, photo, sub, 'kakao');
+        },
+        fail: function(err) {
+          setLoginError('카카오 사용자 정보를 가져오지 못했습니다: ' + JSON.stringify(err));
+        }
+      });
+    },
+    fail: function(err) {
+      let msg = '카카오 로그인에 실패했습니다.';
+      if (err.error === 'access_denied') msg = '카카오 로그인이 취소되었습니다.';
+      else if (String(err).includes('not registered')) msg = '⚠️ 카카오 앱 도메인 설정 필요\nKakao Developers → 내 애플리케이션 → 앱 설정 → 플랫폼 → Web에\n현재 도메인(또는 localhost)을 등록해주세요.';
+      else msg = '오류: ' + JSON.stringify(err);
+      setLoginError(msg);
+    }
+  });
+}
+
+/* ── 로그아웃 ── */
 function googleLogout() {
-  if (confirm('로그아웃 하시겠습니까?')) {
+  if (!confirm('로그아웃 하시겠습니까?')) return;
+  if (currentProvider === 'kakao') {
+    if (Kakao.Auth.getAccessToken()) {
+      Kakao.Auth.logout(() => { currentProvider = null; showLoginScreen(); });
+    } else {
+      currentProvider = null; showLoginScreen();
+    }
+  } else {
+    currentProvider = null;
     firebase.auth().signOut();
   }
 }
-
-/* 인증 상태 감지 → 화면 전환 */
-firebase.auth().onAuthStateChanged(user => {
-  const loginScreen = document.getElementById('loginScreen');
-  const gameContent = document.getElementById('gameContent');
-  const spinner     = document.getElementById('loginSpinner');
-  const btn         = document.getElementById('googleLoginBtn');
-
-  if (user) {
-    /* 로그인 성공 → 게임 화면 표시 */
-    playerNickname   = user.displayName || user.email.split('@')[0] || '플레이어';
-    playerTokenLabel = playerNickname.slice(0, 2);
-
-    // 프로필 바 업데이트
-    const wrap = document.getElementById('profilePhotoWrap');
-    if (user.photoURL) {
-      wrap.innerHTML = `<img class="profile-photo" src="${user.photoURL}" alt="프로필" referrerpolicy="no-referrer">`;
-    } else {
-      wrap.innerHTML = `<div class="profile-photo-placeholder">${playerNickname.slice(0,1)}</div>`;
-    }
-    document.getElementById('profileName').textContent  = playerNickname;
-    document.getElementById('profileEmail').textContent = user.email;
-
-    // 점수판 이름
-    document.getElementById('playerLabel').textContent  = `👤 ${playerNickname} (파랑)`;
-    document.getElementById('rPlayerLabel').textContent = `👤 ${playerNickname}`;
-    document.getElementById('turnInd').textContent      = `👤 ${playerNickname}의 차례`;
-
-    // 화면 전환 (fade)
-    loginScreen.style.transition = 'opacity .4s';
-    loginScreen.style.opacity    = '0';
-    setTimeout(() => {
-      loginScreen.style.display = 'none';
-      gameContent.classList.add('show');
-      initGame();
-    }, 400);
-
-  } else {
-    /* 로그아웃 → 로그인 화면으로 */
-    gameContent.classList.remove('show');
-    loginScreen.style.display  = 'flex';
-    loginScreen.style.opacity  = '1';
-    loginScreen.style.transition = '';
-    btn.disabled = false;
-    spinner.classList.remove('show');
-  }
-});
 
 /* ════════════════════════════════════════════
    🎮 보드게임 로직
